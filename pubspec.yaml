@@ -1,0 +1,25 @@
+name: forja
+description: Seguimiento de entrenamiento de fuerza e hipertrofia.
+publish_to: 'none'
+version: 0.4.0+4
+
+environment:
+  # El plugin health 14 exige Dart 3.12 / Flutter 3.44 o superior.
+  sdk: ^3.12.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  sqflite: ^2.4.1
+  path: ^1.9.0
+  path_provider: ^2.1.6
+  health: ^14.0.0
+  camera: ^0.12.1
+  flutter_local_notifications: ^22.3.3
+  timezone: ^0.11.0
+  google_mlkit_pose_detection: ^1.0.3
+  # Lo trae el plugin de pose; se declara para importar InputImage directamente.
+  google_mlkit_commons: any
+
+flutter:
+  uses-material-design: true
