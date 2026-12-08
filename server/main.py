@@ -28,8 +28,18 @@ MODEL = os.environ.get("FORJA_MODEL", "claude-sonnet-5-5")
 TOKEN = os.environ.get("FORJA_TOKEN", "")
 MAX_TURNS = 20
 
-client = Anthropic()  # lee ANTHROPIC_API_KEY del entorno
-app = FastAPI(title="Forja coach", version="0.4.0")
+app = FastAPI(title="Forja coach", version="0.4.1")
+_client: Anthropic | None = None
+
+
+def _anthropic() -> Anthropic:
+    """Cliente perezoso: el servidor arranca aunque aún falte la clave."""
+    global _client
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        raise HTTPException(500, "Falta ANTHROPIC_API_KEY en el servidor.")
+    if _client is None:
+        _client = Anthropic()  # lee ANTHROPIC_API_KEY del entorno
+    return _client
 
 RULES = """Eres el coach de Forja, una app de entrenamiento de fuerza. El usuario
 entrena para ganar fuerza y masa muscular; no quiere perder peso.
@@ -93,7 +103,12 @@ def _clean_turns(messages: list[ChatMessage]) -> list[dict[str, str]]:
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    return {"ok": True, "model": MODEL}
+    return {
+        "ok": True,
+        "model": MODEL,
+        "api_key": bool(os.environ.get("ANTHROPIC_API_KEY")),
+        "token": bool(TOKEN),
+    }
 
 
 @app.post("/coach", response_model=CoachReply)
@@ -113,7 +128,7 @@ def coach(req: CoachRequest, x_forja_token: str | None = Header(default=None)) -
         max_tokens = 600
 
     try:
-        message = client.messages.create(
+        message = _anthropic().messages.create(
             model=MODEL,
             max_tokens=max_tokens,
             system=system,
