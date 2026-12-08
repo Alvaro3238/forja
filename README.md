@@ -118,7 +118,21 @@ y la versión de AGP que indique el error en `android/settings.gradle.kts`.
 Si aun así no compila, prueba `health: 13.3.2` en `pubspec.yaml` y baja `sdk` a
 `^3.5.0`: Forja solo usa funciones que ya existían en esa versión. Si te bloqueas, pásame el error.
 
-## Servidor del coach (en tu portátil)
+## Servidor del coach en Render
+
+Desplegado en https://forja-coach.onrender.com (plan gratis, Frankfurt), desde la
+rama `main` de este repositorio: cada push redespliega solo.
+
+- Variables en Render: `FORJA_TOKEN` (ya puesta), `FORJA_MODEL` (ya puesta) y
+  `ANTHROPIC_API_KEY`, que pones tú en el panel, en *Environment*.
+- Comprobar estado: https://forja-coach.onrender.com/health (`api_key: true`
+  cuando la clave esté puesta).
+- En la app: **Ajustes → Servidor del coach**, dirección
+  `https://forja-coach.onrender.com` y el token.
+- Plan gratis: se duerme tras 15 minutos sin uso y tarda alrededor de un minuto
+  en despertar.
+
+## Servidor del coach (en tu portátil, opcional)
 
 1. Consigue una clave de API en https://platform.claude.com (consola de Anthropic).
 2. En la carpeta `server`:
