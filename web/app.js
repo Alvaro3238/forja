@@ -29,12 +29,20 @@
 
   // ---------- Datos (solo en el móvil) ----------
   const KEY = 'forja.v1';
-  const fresh = () => ({ v: 1, settings: { setup: false, plan: 'tp4', next: 0 }, sessions: [], weights: [], seen: [] });
+  const fresh = () => ({ v: 1, settings: { setup: false, plan: 'casa4', next: 0, placeAsked: true }, sessions: [], weights: [], seen: [] });
   function load() {
     try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.v === 1) return d; } catch (_) {}
     return fresh();
   }
   let db = load();
+  // Los primeros planes eran de gimnasio. Si aún no has entrenado con ellos,
+  // la app te vuelve a enseñar la bienvenida para que elijas un plan en casa.
+  if (!db.settings.placeAsked) {
+    db.settings.placeAsked = true;
+    const p0 = PLANS.find((p) => p.id === db.settings.plan);
+    if ((!p0 || p0.place !== 'casa') && !db.sessions.some((x) => x.end)) { db.settings.setup = false; db.settings.plan = 'casa4'; }
+    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (_) {}
+  }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(db)); }
     catch (_) { toast('⚠️', 'No se pudo guardar', 'El almacenamiento del móvil está lleno.'); }
@@ -97,6 +105,9 @@
     }
     if (allTop) {
       const next = top + increment(ex);
+      if (ex.equipment === 'Mancuernas' || ex.equipment === 'Gomas') {
+        return { kg: next, up: true, text: `¡Toca subir a ${fmtKg(next)} kg! Si no tienes más peso, baja en 3 segundos o haz una serie más.` };
+      }
       return { kg: next, up: true, text: `¡Subes a ${fmtKg(next)} kg! Completaste todas las series.` };
     }
     return { kg: top, text: `Mantén ${fmtKg(top)} kg y busca ${target} ${unit}.` };
@@ -324,7 +335,7 @@
       <div class="title">${esc(title || '')}</div>
       <div class="side right">${right || ''}</div></div>`;
   }
-  const rise = (i) => `rise" style="--i:${i}`;
+  const rise = (i) => `rise d${Math.min(i, 19)}`;
   function heroTitle(eyebrow, title, i = 0) {
     return `<div class="hero-title ${rise(i)}">${eyebrow ? `<div class="eyebrow">${esc(eyebrow)}</div>` : ''}<div class="h1">${esc(title)}</div></div>`;
   }
@@ -344,16 +355,21 @@
   // ---------- Pantallas ----------
   function viewSetup() {
     const sel = ui.setupPlan || db.settings.plan;
+    let n = 3;
+    const card = (p) => `<button class="plan ${p.id === sel ? 'on' : ''} ${rise(n++)}" data-act="setup-plan" data-id="${p.id}">
+        <b>${esc(p.name)}</b><div class="muted">${esc(p.summary)}</div>
+        <div class="small" style="margin-top:8px">${p.days.map((d) => esc(d.name)).join(' · ')}</div></button>`;
     return `<div class="screen" data-key="setup">
       <div class="welcome ${rise(0)}"><div class="logo">${ICONS.ejercicios}</div>
         <div class="eyebrow">Fuerza · músculo · constancia</div><div class="h1">Forja</div></div>
       <div class="lead ${rise(1)}">Un plan que cada semana te propone las cargas según lo que hiciste. Tú solo tienes que aparecer.</div>
-      <div class="label ${rise(2)}">¿Cuántos días puedes entrenar?</div>
-      ${PLANS.map((p, i) => `<button class="plan ${p.id === sel ? 'on' : ''} ${rise(3 + i)}" data-act="setup-plan" data-id="${p.id}">
-        <b>${esc(p.name)}</b><div class="muted">${esc(p.summary)}</div>
-        <div class="small" style="margin-top:8px">${p.days.map((d) => esc(d.name)).join(' · ')}</div></button>`).join('')}
-      <div class="label ${rise(5)}">Tu peso de hoy (opcional)</div>
-      <div class="field ${rise(6)}"><input id="setup-kg" inputmode="decimal" placeholder="72,5"><span>kg</span></div>
+      <div class="label ${rise(2)}">Entrenas en casa · ¿cuántos días?</div>
+      ${PLANS.filter((p) => p.place === 'casa').map(card).join('')}
+      <div class="small ${rise(n++)}" style="padding:0 20px 4px">Necesitas una barra de dominadas, mancuernas y una goma. Para el resto valen una silla, un escalón y una toalla.</div>
+      <div class="label ${rise(n++)}">Si algún día vas a un gimnasio</div>
+      ${PLANS.filter((p) => p.place !== 'casa').map(card).join('')}
+      <div class="label ${rise(n++)}">Tu peso de hoy (opcional)</div>
+      <div class="field ${rise(n++)}"><input id="setup-kg" inputmode="decimal" placeholder="72,5"><span>kg</span></div>
       <div class="small" style="padding:6px 20px 0">Sirve para calcular tu proteína diaria y tu ritmo de subida.</div>
       <button class="btn" data-act="setup-go">Empezar ${ICONS.play}</button>
     </div>`;
@@ -567,8 +583,8 @@
 
   function viewSettings() {
     return `<div class="screen pushed" data-key="settings">${top('Ajustes', { back: 'Hoy' })}
-      <div class="label">Plan</div><div class="group">${PLANS.map((p) =>
-        `<button class="row" data-act="set-plan" data-id="${p.id}"><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${esc(p.summary)}</div></div>${p.id === db.settings.plan ? `<span style="color:var(--ember);width:22px">${ICONS.check}</span>` : ''}</button>`).join('')}</div>
+      ${[['casa', 'Plan · en casa'], ['gimnasio', 'Plan · gimnasio']].map(([pl, lbl]) => `<div class="label">${lbl}</div><div class="group">${PLANS.filter((p) => p.place === pl).map((p) =>
+        `<button class="row" data-act="set-plan" data-id="${p.id}"><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${esc(p.summary)}</div></div>${p.id === db.settings.plan ? `<span style="color:var(--ember);width:22px">${ICONS.check}</span>` : ''}</button>`).join('')}</div>`).join('')}
       <div class="small" style="padding:8px 20px 0">Si cambias de plan, empiezas por su primer día. Tu historial se conserva.</div>
       <div class="label">Copia de seguridad</div><div class="group">
         <button class="row" data-act="export"><div class="main"><div class="t" style="color:var(--ember)">Exportar mis datos</div><div class="s">Guárdala en Archivos o envíatela</div></div></button>
@@ -701,8 +717,8 @@
     'setup-plan'(el) { ui.setupPlan = el.dataset.id; haptic(); render(); },
     'setup-go'() {
       const kg = parseNum($('#setup-kg').value);
-      db.settings.plan = ui.setupPlan || db.settings.plan; db.settings.next = 0; db.settings.setup = true;
-      if (kg && kg > 20 && kg < 400) db.weights.push({ d: dayKey(new Date()), kg });
+      db.settings.plan = ui.setupPlan || db.settings.plan; db.settings.next = 0; db.settings.setup = true; db.settings.placeAsked = true;
+      if (kg && kg > 20 && kg < 400) { const k = dayKey(new Date()); db.weights = db.weights.filter((w) => w.d !== k); db.weights.push({ d: k, kg }); }
       save(); haptic(); render();
     },
     settings() { push('settings'); },

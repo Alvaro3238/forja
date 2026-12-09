@@ -52,6 +52,7 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 @keyframes push-in { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes push-out { to { transform: translateX(100%); } }
 .enter .rise { opacity: 0; animation: rise .5s var(--ease) forwards; animation-delay: calc(var(--i, 0) * 50ms); }
+.d0{--i:0}.d1{--i:1}.d2{--i:2}.d3{--i:3}.d4{--i:4}.d5{--i:5}.d6{--i:6}.d7{--i:7}.d8{--i:8}.d9{--i:9}.d10{--i:10}.d11{--i:11}.d12{--i:12}.d13{--i:13}.d14{--i:14}.d15{--i:15}.d16{--i:16}.d17{--i:17}.d18{--i:18}.d19{--i:19}
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
 .top {
