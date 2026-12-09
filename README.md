@@ -3,6 +3,16 @@
 App de seguimiento de entrenamiento orientada a **ganar fuerza y masa muscular**.
 Todos los datos se guardan en el móvil.
 
+## Instalar en el móvil (sin ordenador)
+
+Descarga desde el navegador del móvil:
+https://github.com/Alvaro3238/forja/releases/latest/download/forja.apk
+
+Ábrela y acepta "instalar apps de origen desconocido" para el navegador la
+primera vez. Para actualizar, repite: se conservan tus datos. Cada cambio que se
+sube a `main` compila y publica una versión nueva sola (GitHub Actions, con la
+clave guardada en el secreto `KEYSTORE_BASE64`).
+
 ## Novedades de la fase 4: coach con IA y técnica con la cámara
 
 - **Revisión de técnica** en tiempo real para 5 ejercicios: sentadilla (y
