@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths-ignore:
       - 'server/**'
+      - 'web/**'
       - '**.md'
   workflow_dispatch:
 
