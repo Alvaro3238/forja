@@ -75,6 +75,24 @@ if "suppressUnsupportedCompileSdk" not in p:
     p += "\nandroid.suppressUnsupportedCompileSdk=37\n"
     props.write_text(p, encoding="utf-8")
 
+# El análisis "lint vital" de algunos plugins (camera_android_camerax) falla
+# por un error interno de lint en la compilación de release: se desactiva.
+root = Path("android/build.gradle.kts")
+if root.exists():
+    r = root.read_text(encoding="utf-8")
+    if "lintVital" not in r:
+        r += (
+            "\n// Forja: lint vital desactivado (falla por un error interno de lint)\n"
+            "subprojects {\n"
+            "    tasks.configureEach {\n"
+            "        if (name.startsWith(\"lintVital\")) enabled = false\n"
+            "    }\n"
+            "}\n"
+        )
+        root.write_text(r, encoding="utf-8")
+else:
+    print("AVISO: no existe android/build.gradle.kts", file=sys.stderr)
+
 print("---- android/app/build.gradle.kts ajustado ----")
 print(s)
 required = ["minSdk = 26", "isCoreLibraryDesugaringEnabled = true",
