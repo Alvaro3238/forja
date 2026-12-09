@@ -1,9 +1,9 @@
 // Funciona sin conexión. La página se pide primero a la red (para recibir
 // mejoras) y el resto se sirve desde la caché.
-const CACHE = 'forja-v2';
+const CACHE = 'forja-v3';
 const FILES = ['./', 'index.html', 'styles.css?v=2', 'data.js?v=2', 'app.js?v=2', 'manifest.webmanifest',
   'fonts/bc-semibold.woff', 'fonts/bc-bold.woff', 'fonts/bc-extrabold.woff',
-  'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+  'icons/apple-touch-icon.png?v=2', 'icons/icon-192.png?v=2', 'icons/icon-512.png?v=2', 'icons/icon-maskable-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
