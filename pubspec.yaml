@@ -1,7 +1,7 @@
 name: forja
 description: Seguimiento de entrenamiento de fuerza e hipertrofia.
 publish_to: 'none'
-version: 0.4.0+4
+version: 1.0.0+5
 
 environment:
   # El plugin health 14 exige Dart 3.12 / Flutter 3.44 o superior.
