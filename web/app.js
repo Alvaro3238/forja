@@ -29,12 +29,13 @@
 
   // ---------- Datos (solo en el móvil) ----------
   const KEY = 'forja.v1';
-  const fresh = () => ({ v: 1, settings: { setup: false, plan: 'casa4', next: 0, placeAsked: true }, sessions: [], weights: [], seen: [] });
+  const fresh = () => ({ v: 1, settings: { setup: false, plan: 'casa4', next: 0, placeAsked: true, dbMax: 5 }, sessions: [], weights: [], seen: [] });
   function load() {
     try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.v === 1) return d; } catch (_) {}
     return fresh();
   }
   let db = load();
+  if (db.settings.dbMax == null) db.settings.dbMax = 5;
   // Los primeros planes eran de gimnasio. Si aún no has entrenado con ellos,
   // la app te vuelve a enseñar la bienvenida para que elijas un plan en casa.
   if (!db.settings.placeAsked) {
@@ -90,7 +91,9 @@
     const ex = exOf(item.ex);
     const unit = ex.timed ? 's' : 'reps';
     const last = lastSets(item.ex);
+    const homeDb = atHome() && ex.equipment === 'Mancuernas' && db.settings.dbMax;
     if (!last.length) {
+      if (homeDb) return { kg: db.settings.dbMax, text: `Con tus mancuernas de ${fmtKg(db.settings.dbMax)} kg: para cuando te queden 1–2 repeticiones.` };
       return { kg: null, text: ex.bodyweight ? 'Primera vez: las que puedas con buena técnica.' : 'Primera vez: un peso con el que te sobren 2–3 reps.' };
     }
     const top = Math.max(...last.map((s) => s.kg || 0));
@@ -105,9 +108,10 @@
     }
     if (allTop) {
       const next = top + increment(ex);
-      if (ex.equipment === 'Mancuernas' || ex.equipment === 'Gomas') {
-        return { kg: next, up: true, text: `¡Toca subir a ${fmtKg(next)} kg! Si no tienes más peso, baja en 3 segundos o haz una serie más.` };
+      if (homeDb && next > db.settings.dbMax) {
+        return { kg: top, text: `¡Rango completo! Ahora baja cada repetición en 3 s con pausa abajo: cuesta más con el mismo peso.` };
       }
+      if (ex.equipment === 'Gomas') return { kg: null, text: 'Rango completo: usa una goma más dura o sepárate más del anclaje.' };
       return { kg: next, up: true, text: `¡Subes a ${fmtKg(next)} kg! Completaste todas las series.` };
     }
     return { kg: top, text: `Mantén ${fmtKg(top)} kg y busca ${target} ${unit}.` };
@@ -121,11 +125,18 @@
     }
     return out;
   }
+  // En casa, con mancuernas fijas o tu propio cuerpo, se progresa sumando
+  // repeticiones: esa es la marca. En el gimnasio, el 1RM estimado.
+  const atHome = () => plan().place === 'casa';
+  const repsMode = (ex) => ex.bodyweight || ex.timed || (atHome() && (ex.equipment === 'Mancuernas' || ex.equipment === 'Gomas'));
+  const unitOf = (ex) => (repsMode(ex) ? (ex.timed ? 's' : 'reps') : 'kg');
+  const score = (x) => (repsMode(exOf(x.ex)) ? (x.reps > 0 ? x.reps : null) : e1rm(x.kg, x.reps));
+  const fmtScore = (ex, v) => `${fmtKg(repsMode(ex) ? Math.round(v) : Math.round(v * 10) / 10)} ${unitOf(ex)}`;
   function bestE1rm(exId, excludeSid) {
     let best = 0;
     for (const d of doneSets()) {
       if (d.sid === excludeSid || d.set.ex !== exId) continue;
-      const v = e1rm(d.set.kg, d.set.reps);
+      const v = score(d.set);
       if (v && v > best) best = v;
     }
     return best || null;
@@ -134,7 +145,7 @@
     const by = new Map();
     for (const d of doneSets()) {
       if (d.set.ex !== exId) continue;
-      const v = e1rm(d.set.kg, d.set.reps);
+      const v = score(d.set);
       if (!v) continue;
       const p = by.get(d.sid);
       if (!p || v > p.y) by.set(d.sid, { x: d.date, y: v });
@@ -147,7 +158,7 @@
       const sb = {};
       for (const x of s.sets) {
         if (!x.done) continue;
-        const v = e1rm(x.kg, x.reps);
+        const v = score(x);
         if (v && v > (sb[x.ex] || 0)) sb[x.ex] = v;
       }
       for (const [id, v] of Object.entries(sb)) {
@@ -201,7 +212,7 @@
   }
 
   // Hitos.
-  const MAIN = ['press_banca', 'sentadilla', 'pm_convencional', 'press_militar'];
+  const mainLifts = () => (atHome() ? ['dominadas', 'flexiones', 'bulgara', 'sentadilla_silla'] : ['press_banca', 'sentadilla', 'pm_convencional', 'press_militar']);
   function milestones() {
     const got = []; const next = [];
     const f = finished().slice().reverse();
@@ -219,11 +230,11 @@
       if (prs.length >= n) got.push({ id: `pr_${n}`, icon: '🏆', title: n === 1 ? 'Primer récord' : `${n} récords`, date: prs[n - 1].date });
       else { next.push({ title: `${n} récords`, cur: prs.length, target: n }); break; }
     }
-    for (const id of MAIN) {
+    for (const id of mainLifts()) {
       const s = e1rmSeries(id);
       if (!s.length) continue;
       for (const pct of [10, 20, 30, 50]) {
-        const target = s[0].y * (1 + pct / 100);
+        const target = repsMode(exOf(id)) ? Math.ceil(s[0].y * (1 + pct / 100)) : s[0].y * (1 + pct / 100);
         const hit = s.find((p) => p.y >= target);
         if (hit) got.push({ id: `gain_${id}_${pct}`, icon: '💪', title: `${exOf(id).name} +${pct} %`, date: hit.x });
         else { next.push({ title: `${exOf(id).name} +${pct} %`, cur: s[s.length - 1].y, target, kg: true }); break; }
@@ -428,7 +439,7 @@
     return `<div class="screen pushed" data-key="workout">
       ${top('', { back: 'Hoy', right: '<button class="navbtn strong" data-act="finish">Terminar</button>' })}
       <div class="wk-head"><div class="eyebrow" style="color:var(--ember)">Entreno en curso</div><div class="h1">${esc(s.day)}</div>
-        <div class="wk-stats"><span><b id="elapsed">${fmtDur(Date.now() - s.start)}</b></span><span><b>${nDone}/${s.sets.length}</b> series</span><span><b>${fmtInt(vol)}</b> kg</span></div></div>
+        <div class="wk-stats"><span><b id="elapsed">${fmtDur(Date.now() - s.start)}</b></span><span><b>${nDone}/${s.sets.length}</b> series</span><span>${atHome() ? `<b>${s.sets.filter((x) => x.done && !exOf(x.ex).timed).reduce((a, x) => a + (x.reps || 0), 0)}</b> reps` : `<b>${fmtInt(vol)}</b> kg`}</span></div></div>
       <div class="progress"><i style="width:${s.sets.length ? nDone / s.sets.length * 100 : 0}%"></i></div>
       ${positions.map((pos) => {
         const sets = s.sets.map((x, i) => ({ x, i })).filter((o) => o.x.pos === pos);
@@ -436,7 +447,7 @@
         const complete = sets.every((o) => o.x.done);
         return `<div class="ex ${complete ? 'complete' : ''}"><div class="ex-h"><div style="flex:1">
           <div class="name">${esc(ex.name)}</div>
-          <div class="meta">${complete ? '<span class="doneflag">✓ Completado · </span>' : ''}${sets[0].x.min}–${sets[0].x.max}${ex.timed ? ' s' : ' reps'} · descanso ${fmtClock(sets[0].x.rest)}${best ? ` · récord ${fmtKg(Math.round(best * 10) / 10)} kg` : ''}</div></div>
+          <div class="meta">${complete ? '<span class="doneflag">✓ Completado · </span>' : ''}${sets[0].x.min}–${sets[0].x.max}${ex.timed ? ' s' : ' reps'} · descanso ${fmtClock(sets[0].x.rest)}${best ? ` · récord ${fmtScore(ex, best)}` : ''}</div></div>
           <button class="iconbtn" style="width:36px;height:36px" data-act="exercise" data-id="${ex.id}" aria-label="Técnica">${ICONS.info}</button></div>
           ${ex.cues[0] && !complete ? `<div class="tip">${ICONS.bolt}<span>${esc(ex.cues[0])}</span></div>` : ''}
           <div class="sethead"><span>Serie</span><span>${ex.bodyweight ? 'Lastre' : 'Kg'}</span><span></span><span>${ex.timed ? 'Seg' : 'Reps'}</span><span></span></div>
@@ -481,7 +492,7 @@
         if (!sets.length) return '';
         const ex = exOf(sets[0].ex);
         return `<div class="label">${esc(ex.name)}</div><div class="group">${sets.map((x, n) => {
-          const v = e1rm(x.kg, x.reps);
+          const v = repsMode(ex) ? null : e1rm(x.kg, x.reps);
           return `<div class="row"><span class="idx">${n + 1}</span><div class="main t" style="font-variant-numeric:tabular-nums">${x.kg ? `${fmtKg(x.kg)} kg` : (ex.bodyweight ? 'Peso corporal' : '—')} × ${x.reps}${ex.timed ? ' s' : ''}</div>${v ? `<span class="tag">1RM ${fmtKg(Math.round(v * 10) / 10)}</span>` : ''}</div>`;
         }).join('')}</div>`;
       }).join('')}
@@ -517,23 +528,25 @@
 
   function viewProgreso() {
     chartN = 0;
-    const lifts = [...new Set(doneSets().filter((d) => e1rm(d.set.kg, d.set.reps)).map((d) => d.set.ex))]
+    const MAIN = mainLifts();
+    const lifts = [...new Set(doneSets().filter((d) => score(d.set)).map((d) => d.set.ex))]
       .sort((a, b) => ((MAIN.indexOf(a) + 1 || 99) - (MAIN.indexOf(b) + 1 || 99)) || exOf(a).name.localeCompare(exOf(b).name));
     const sel = lifts.includes(ui.liftSel) ? ui.liftSel : lifts[0];
     const series = sel ? e1rmSeries(sel) : [];
     const best = series.length ? Math.max(...series.map((p) => p.y)) : 0;
     const gain = series.length > 1 ? series[series.length - 1].y - series[0].y : 0;
+    const sx = sel ? exOf(sel) : null; const rm = sx && repsMode(sx); const u = sx ? unitOf(sx) : 'kg';
     const ws = weights(); const avg = movingAvg(ws); const rate = weeklyRate(ws);
     const per = weeklySets(); const m = milestones(); const prs = prEvents().length;
     return `<div class="screen" data-key="progreso">${top('', { clear: true })}${heroTitle('Tus números', 'Progreso')}
       <div class="tiles ${rise(1)}"><div class="tile ember"><b>${finished().length}</b><span>entrenos</span></div>
         <div class="tile"><b>${streak().weeks}</b><span>sem. racha</span></div><div class="tile volt"><b>${prs}</b><span>récords</span></div></div>
-      <div class="label ${rise(2)}">Fuerza · 1RM estimado</div>
+      <div class="label ${rise(2)}">Fuerza · tu mejor marca</div>
       ${!lifts.length ? `<div class="card ${rise(3)}" style="margin-top:0"><div class="muted">Termina tu primer entreno y aquí verás cómo sube tu fuerza.</div></div>` : `
         <div class="chips ${rise(3)}">${lifts.map((id) => `<button class="chip ${id === sel ? 'on' : ''}" data-act="lift" data-id="${id}">${esc(exOf(id).name)}</button>`).join('')}</div>
-        <div class="card ${rise(4)}" style="margin-top:0"><div class="bigstat"><b>${fmtKg(Math.round(best * 10) / 10)}</b><small>KG</small>
-          ${series.length > 1 ? `<span class="delta" style="${gain < 0 ? 'color:var(--ink3)' : ''}">${gain >= 0 ? '▲ +' : '▼ '}${fmtKg(Math.round(gain * 10) / 10)} kg</span>` : ''}</div>
-          <div class="small" style="margin-top:2px">Récord estimado${series.length > 1 ? ' · cambio desde tu primera sesión' : ''}</div>${lineChart(series)}</div>`}
+        <div class="card ${rise(4)}" style="margin-top:0"><div class="bigstat"><b>${fmtKg(rm ? Math.round(best) : Math.round(best * 10) / 10)}</b><small>${u.toUpperCase()}</small>
+          ${series.length > 1 ? `<span class="delta" style="${gain < 0 ? 'color:var(--ink3)' : ''}">${gain >= 0 ? '▲ +' : '▼ '}${fmtKg(rm ? Math.round(gain) : Math.round(gain * 10) / 10)} ${u}</span>` : ''}</div>
+          <div class="small" style="margin-top:2px">${rm ? (sx.timed ? 'Más segundos en una serie' : 'Más repeticiones en una serie') : '1RM estimado'}${series.length > 1 ? ' · cambio desde tu primera sesión' : ''}</div>${lineChart(series)}</div>`}
       <div class="label ${rise(5)}"><span>Series esta semana</span><span style="letter-spacing:.04em">objetivo 10</span></div>
       <div class="group ${rise(6)}" style="padding:6px 0">${Object.keys(MUSCLES).filter((k) => k !== 'core').map((k) =>
         `<div class="mbar"><span>${esc(MUSCLES[k])}</span><div class="track"><i class="${per[k] >= 10 ? 'full' : ''}" style="width:${Math.min(100, per[k] / 10 * 100)}%"></i></div><span class="n">${fmtKg(per[k])}</span></div>`).join('')}</div>
@@ -586,6 +599,8 @@
       ${[['casa', 'Plan · en casa'], ['gimnasio', 'Plan · gimnasio']].map(([pl, lbl]) => `<div class="label">${lbl}</div><div class="group">${PLANS.filter((p) => p.place === pl).map((p) =>
         `<button class="row" data-act="set-plan" data-id="${p.id}"><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${esc(p.summary)}</div></div>${p.id === db.settings.plan ? `<span style="color:var(--ember);width:22px">${ICONS.check}</span>` : ''}</button>`).join('')}</div>`).join('')}
       <div class="small" style="padding:8px 20px 0">Si cambias de plan, empiezas por su primer día. Tu historial se conserva.</div>
+      <div class="label">Tu material</div><div class="group">
+        <button class="row" data-act="set-db"><div class="main"><div class="t">Mancuernas</div><div class="s">Peso de cada una; la app no te pedirá más</div></div><span class="v">${fmtKg(db.settings.dbMax || 0)} kg</span>${ICONS.chev}</button></div>
       <div class="label">Copia de seguridad</div><div class="group">
         <button class="row" data-act="export"><div class="main"><div class="t" style="color:var(--ember)">Exportar mis datos</div><div class="s">Guárdala en Archivos o envíatela</div></div></button>
         <button class="row" data-act="import"><div class="main"><div class="t" style="color:var(--ember)">Importar copia</div></div></button></div>
@@ -752,10 +767,10 @@
       }
       save(); haptic();
       if (x.done) {
-        const v = e1rm(x.kg, x.reps); const prev = bestE1rm(x.ex, s.id);
-        const inSession = Math.max(0, ...s.sets.filter((y) => y !== x && y.done && y.ex === x.ex).map((y) => e1rm(y.kg, y.reps) || 0));
+        const v = score(x); const prev = bestE1rm(x.ex, s.id);
+        const inSession = Math.max(0, ...s.sets.filter((y) => y !== x && y.done && y.ex === x.ex).map((y) => score(y) || 0));
         if (v && prev && v > prev && v > inSession) {
-          toast(ICONS.trophy, '¡Nuevo récord!', `${ex.name}: 1RM ${fmtKg(Math.round(v * 10) / 10)} kg`, 'pr');
+          toast(ICONS.trophy, '¡Nuevo récord!', repsMode(ex) ? `${ex.name}: ${fmtScore(ex, v)} en una serie` : `${ex.name}: 1RM ${fmtScore(ex, v)}`, 'pr');
           confetti(); setTimeout(haptic, 120);
         }
         startRest(x.rest);
@@ -805,7 +820,7 @@
       if (s.plan === db.settings.plan) db.settings.next = (s.dayIndex + 1) % plan().days.length;
       save(); rest.end = 0; haptic();
       const recs = Object.entries(prevBest).filter(([id, pb]) => {
-        const v = Math.max(...done.filter((x) => x.ex === id).map((x) => e1rm(x.kg, x.reps) || 0));
+        const v = Math.max(...done.filter((x) => x.ex === id).map((x) => score(x) || 0));
         return pb && v > pb;
       }).map(([id]) => exOf(id).name);
       const newMs = milestones().got.filter((m) => !before.has(m.id));
@@ -816,7 +831,7 @@
       const sh = sheet(`<div class="celebrate"><div class="medal ${recs.length ? 'volt' : ''}">${recs.length ? ICONS.trophy : ICONS.flame}</div>
           <h2>${recs.length ? (recs.length > 1 ? `¡${recs.length} récords!` : '¡Nuevo récord!') : '¡Entreno hecho!'}</h2>
           <p>${esc(s.day)} · ${recs.length ? 'Hoy eres más fuerte que nunca.' : 'Un ladrillo más. Así se construye.'}</p></div>
-        <div class="stats"><div class="stat"><b data-count="${mins}">0</b><span>minutos</span></div><div class="stat"><b data-count="${done.length}">0</b><span>series</span></div><div class="stat"><b data-count="${Math.round(vol)}">0</b><span>kg movidos</span></div></div>
+        <div class="stats"><div class="stat"><b data-count="${mins}">0</b><span>minutos</span></div><div class="stat"><b data-count="${done.length}">0</b><span>series</span></div>${atHome() ? `<div class="stat"><b data-count="${done.filter((x) => !exOf(x.ex).timed).reduce((a, x) => a + (x.reps || 0), 0)}">0</b><span>repeticiones</span></div>` : `<div class="stat"><b data-count="${Math.round(vol)}">0</b><span>kg movidos</span></div>`}</div>
         ${recs.length ? `<div class="label">Récords de hoy</div><div class="group">${recs.map((r) => `<div class="row"><div class="badge got" style="color:var(--volt)">${ICONS.trophy}</div><div class="main t">${esc(r)}</div></div>`).join('')}</div>` : ''}
         ${newMs.length ? `<div class="label">Hitos desbloqueados</div><div class="group">${newMs.map((m) => `<div class="row"><div class="badge got" style="color:var(--volt)">${MS_ICON[m.icon] || ICONS.trophy}</div><div class="main t">${esc(m.title)}</div></div>`).join('')}</div>` : ''}
         <div class="label">¿Cómo de duro ha sido?</div>
@@ -841,6 +856,16 @@
         if (!kg || kg < 20 || kg > 400) { toast('✍️', 'Peso no válido', 'Escribe tu peso en kg.'); return; }
         const k = dayKey(new Date()); db.weights = db.weights.filter((w) => w.d !== k); db.weights.push({ d: k, kg });
         save(); haptic(); sh.close(); render(); toast(ICONS.check, 'Peso anotado', `${fmtKg(kg)} kg · ${fmtShort(Date.now())}`);
+      });
+    },
+    'set-db'() {
+      const sh = sheet(`<h2>Tus mancuernas</h2><div class="muted" style="padding:0 20px 8px">Lo que pesa la más pesada que tengas. Si compras más, cámbialo aquí.</div>
+        <div class="field"><input id="db-kg" inputmode="decimal" value="${fmtKg(db.settings.dbMax || 5)}"><span>kg</span></div><button class="btn" data-ok>Guardar</button>`);
+      sh.el.addEventListener('click', (e) => {
+        if (!e.target.closest('[data-ok]')) return;
+        const kg = parseNum($('#db-kg', sh.el).value);
+        if (!kg || kg <= 0 || kg > 80) { toast('✍️', 'Peso no válido', 'Escribe los kg de una mancuerna.'); return; }
+        db.settings.dbMax = kg; save(); haptic(); sh.close(); render();
       });
     },
     'set-plan'(el) {
